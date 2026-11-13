@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
 
+
+
 @Service
 public class TicketService {
 
@@ -35,7 +37,8 @@ public class TicketService {
             String title,
             String description,
             String categoryName,
-            String priorityRaw) {
+            String priorityRaw,
+            String username) {
 
         String validTitle = requireText(title, "Ticket title is required.");
         String validDescription = requireText(description, "Ticket description is required.");
@@ -43,7 +46,10 @@ public class TicketService {
 
         TicketPriority priority = parsePriority(priorityRaw);
 
-        User requester = resolveRequester();
+        User requester = userRepository.findByUsername(username)
+                .orElseThrow(() -> new TicketValidationException(
+                        "Authenticated user was not found."));
+
         Category category = resolveCategory(validCategoryName);
 
         Ticket ticket = new Ticket();
@@ -62,15 +68,14 @@ public class TicketService {
     }
 
     /**
-     * Search and filter tickets. All arguments are optional.
-     * Null or blank means no filter on that field.
-     * A numeric keyword is also treated as a ticket ID.
+     * Search and filter tickets based on the authenticated user's role.
      */
     public List<Ticket> searchTickets(
             String keyword,
             String statusRaw,
             String priorityRaw,
-            String categoryName) {
+            String categoryName,
+            String username) {
 
         String validKeyword = blankToNull(keyword);
         Long ticketId = parseTicketId(validKeyword);
@@ -78,20 +83,67 @@ public class TicketService {
         TicketStatus status = isBlank(statusRaw) ? null : parseStatus(statusRaw);
         TicketPriority priority = isBlank(priorityRaw) ? null : parsePriority(priorityRaw);
 
-        return ticketRepository.search(
-                validKeyword,
-                ticketId,
-                status,
-                priority,
-                blankToNull(categoryName));
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new TicketValidationException(
+                        "Authenticated user was not found."));
+
+        if ("IT_STAFF".equalsIgnoreCase(user.getRole())) {
+            return ticketRepository.search(
+                    validKeyword,
+                    ticketId,
+                    status,
+                    priority,
+                    blankToNull(categoryName));
+        }
+
+        if (!"REQUESTER".equalsIgnoreCase(user.getRole())) {
+            throw new TicketValidationException("Invalid user role.");
+        }
+
+        return ticketRepository.findByRequester(user)
+                .stream()
+                .filter(ticket -> status == null || ticket.getStatus() == status)
+                .filter(ticket -> priority == null || ticket.getPriority() == priority)
+                .filter(ticket -> isBlank(categoryName)
+                        || (ticket.getCategory() != null
+                        && ticket.getCategory().getName().equalsIgnoreCase(categoryName.trim())))
+                .filter(ticket -> validKeyword == null
+                        || ticket.getTitle().toLowerCase().contains(validKeyword.toLowerCase())
+                        || ticket.getDescription().toLowerCase().contains(validKeyword.toLowerCase())
+                        || (ticketId != null && ticket.getId().equals(ticketId)))
+                .toList();
     }
 
     public List<Ticket> getTicketsForRequester(User requester) {
         return ticketRepository.findByRequester(requester);
     }
 
-    public Optional<Ticket> getTicketById(Long id) {
-        return ticketRepository.findById(id);
+    public Optional<Ticket> getTicketById(Long id, String username) {
+
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new TicketValidationException(
+                        "Authenticated user was not found."));
+
+        Optional<Ticket> ticket = ticketRepository.findById(id);
+
+        if (ticket.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Ticket foundTicket = ticket.get();
+
+        if ("IT_STAFF".equalsIgnoreCase(user.getRole())) {
+            return Optional.of(foundTicket);
+        }
+
+        if ("REQUESTER".equalsIgnoreCase(user.getRole())
+                && foundTicket.getRequester() != null
+                && foundTicket.getRequester().getId().equals(user.getId())) {
+            return Optional.of(foundTicket);
+        }
+
+        throw new TicketValidationException(
+                "You do not have permission to access this ticket.");
     }
 
     public Ticket updateTicket(Ticket ticket) {

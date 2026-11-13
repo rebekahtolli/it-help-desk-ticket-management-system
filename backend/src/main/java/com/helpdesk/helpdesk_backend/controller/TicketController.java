@@ -17,9 +17,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.Authentication;
 
 import java.util.List;
 import java.util.Map;
+
 
 @RestController
 @RequestMapping("/api/tickets")
@@ -37,13 +39,15 @@ public class TicketController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
-            @RequestParam(required = false) String category) {
+            @RequestParam(required = false) String category,
+            Authentication authentication) {
 
         return ticketService.searchTickets(
                 q,
                 status,
                 priority,
-                category
+                category,
+                authentication.getName()
         );
     }
 
@@ -63,27 +67,31 @@ public class TicketController {
 
     @GetMapping("/{id}")
     public ResponseEntity<Ticket> getTicketById(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication) {
 
-        return ticketService.getTicketById(id)
+        return ticketService.getTicketById(id, authentication.getName())
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
     public ResponseEntity<Ticket> createTicket(
-            @RequestBody CreateTicketRequest request) {
+        @RequestBody CreateTicketRequest request,
+        Authentication authentication) {
 
-        Ticket savedTicket = ticketService.createTicket(
-                request.title(),
-                request.description(),
-                request.category(),
-                request.priority()
-        );
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(savedTicket);
+    Ticket savedTicket = ticketService.createTicket(
+            request.title(),
+            request.description(),
+            request.category(),
+            request.priority(),
+            authentication.getName()
+    );
+
+    return ResponseEntity
+            .status(HttpStatus.CREATED)
+            .body(savedTicket);
     }
 
     @PutMapping("/{id}/assignment")

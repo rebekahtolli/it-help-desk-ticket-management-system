@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react';
 import './App.css';
 
@@ -5,6 +6,15 @@ const API_URL = 'http://localhost:8080/api/tickets';
 
 function App() {
   const [view, setView] = useState('requester');
+
+  // Authentication state
+  const [user, setUser] = useState(null);
+  const [authHeader, setAuthHeader] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('Network/Internet');
@@ -31,7 +41,84 @@ function App() {
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesMessage, setNotesMessage] = useState('');
 
+  // Add authentication to API requests
+  const authFetch = useCallback(
+    (url, options = {}) => {
+      return fetch(url, {
+        ...options,
+        headers: {
+          ...options.headers,
+          Authorization: authHeader,
+        },
+      });
+    },
+    [authHeader]
+  );
+
+  // Log in and verify the user's account
+  const handleLogin = async (event) => {
+    event.preventDefault();
+
+    setLoginError('');
+    setLoginLoading(true);
+
+    try {
+      const credentials = window.btoa(`${username}:${password}`);
+      const authorization = `Basic ${credentials}`;
+
+      const response = await fetch('http://localhost:8080/api/auth/me', {
+        headers: {
+          Authorization: authorization,
+        },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          response.status === 401
+            ? 'Invalid username or password.'
+            : data.message || 'Unable to log in. Please try again.'
+        );
+      }
+
+      setAuthHeader(authorization);
+      setUser(data);
+      setView(data.role === 'IT_STAFF' ? 'staff' : 'requester');
+      setPassword('');
+      setLoginError('');
+    } catch (error) {
+      setLoginError(error.message || 'Unable to log in.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  // Log out and clear the current session
+  const handleLogout = () => {
+    setUser(null);
+    setAuthHeader('');
+    setUsername('');
+    setPassword('');
+    setView('requester');
+
+    setTickets([]);
+    setStaff([]);
+    setTicket(null);
+    setNotesTicket(null);
+    setNotes([]);
+    setNoteContent('');
+
+    setMessage('');
+    setListError('');
+    setManagementMessage('');
+    setNotesMessage('');
+    setLoginError('');
+  };
+
   const loadTickets = useCallback(async () => {
+    if (!authHeader) return;
+
     const params = new URLSearchParams();
 
     if (searchText.trim()) params.set('q', searchText.trim());
@@ -42,7 +129,7 @@ function App() {
     const query = params.toString();
 
     try {
-      const response = await fetch(
+      const response = await authFetch(
         query ? `${API_URL}?${query}` : API_URL
       );
 
@@ -56,18 +143,29 @@ function App() {
     } catch (error) {
       setListError(error.message || 'Unable to load tickets.');
     }
-  }, [searchText, statusFilter, priorityFilter, categoryFilter]);
+  }, [
+    authHeader,
+    authFetch,
+    searchText,
+    statusFilter,
+    priorityFilter,
+    categoryFilter,
+  ]);
 
   useEffect(() => {
+    if (!authHeader) return;
+
     const timer = setTimeout(loadTickets, 300);
     return () => clearTimeout(timer);
-  }, [loadTickets]);
+  }, [loadTickets, authHeader]);
 
   const loadStaff = useCallback(async () => {
+    if (!authHeader || view !== 'staff') return;
+
     setStaffLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/staff`);
+      const response = await authFetch(`${API_URL}/staff`);
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
@@ -81,14 +179,13 @@ function App() {
     } finally {
       setStaffLoading(false);
     }
-  }, []);
+  }, [authHeader, authFetch, view]);
 
   useEffect(() => {
-    if (view === 'staff') {
+    if (user && view === 'staff') {
       loadStaff();
-      loadTickets();
     }
-  }, [view, loadStaff, loadTickets]);
+  }, [user, view, loadStaff]);
 
   const filtersActive = Boolean(
     searchText.trim() || statusFilter || priorityFilter || categoryFilter
@@ -114,7 +211,7 @@ function App() {
     setTicket(null);
 
     try {
-      const response = await fetch(API_URL, {
+      const response = await authFetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -125,7 +222,7 @@ function App() {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.message || 'Unable to submit ticket.');
@@ -149,7 +246,7 @@ function App() {
     setManagementMessage('Updating ticket...');
 
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_URL}/${ticketId}/${endpoint}`,
         {
           method: 'PUT',
@@ -158,7 +255,7 @@ function App() {
         }
       );
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.message || 'Unable to update ticket.');
@@ -175,7 +272,7 @@ function App() {
     setManagementMessage('Assigning ticket...');
 
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_URL}/${ticketId}/assignment`,
         {
           method: 'PUT',
@@ -184,7 +281,7 @@ function App() {
         }
       );
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.message || 'Unable to assign ticket.');
@@ -225,7 +322,7 @@ function App() {
     setNotesMessage('');
 
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_URL}/${encodeURIComponent(id)}/notes`
       );
 
@@ -268,10 +365,8 @@ function App() {
     setNotesLoading(true);
     setNotesMessage('');
 
-    const senderType = view === 'staff' ? 'IT_STAFF' : 'USER';
-
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_URL}/${notesTicket.id}/notes`,
         {
           method: 'POST',
@@ -281,8 +376,7 @@ function App() {
           body: JSON.stringify({
             content: noteContent.trim(),
             visibleToRequester:
-              senderType === 'USER' ? true : noteVisibleToRequester,
-            senderType,
+              view === 'staff' ? noteVisibleToRequester : true,
           }),
         }
       );
@@ -592,26 +686,58 @@ function App() {
         <h1>IT Help Desk</h1>
         <p>Technology support ticket management system</p>
 
-        <div className="view-toggle">
-          <button
-            type="button"
-            className={view === 'requester' ? 'active' : ''}
-            onClick={() => setView('requester')}
-          >
-            Requester View
-          </button>
-          <button
-            type="button"
-            className={view === 'staff' ? 'active' : ''}
-            onClick={() => setView('staff')}
-          >
-            IT Staff Dashboard
-          </button>
-        </div>
+        {user && (
+          <div className="user-session">
+            <p>
+              Signed in as {user.fullName || user.username}
+            </p>
+            <button type="button" onClick={handleLogout}>
+              Log Out
+            </button>
+          </div>
+        )}
       </header>
 
       <main>
-        {view === 'requester' ? (
+        {!user ? (
+          <section className="ticket-card login-card">
+            <h2>Sign In</h2>
+
+            <form onSubmit={handleLogin}>
+              <label>
+                Username
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+
+              {loginError && (
+                <p className="message" role="alert">
+                  {loginError}
+                </p>
+              )}
+
+              <button type="submit" disabled={loginLoading}>
+                {loginLoading ? 'Signing In...' : 'Sign In'}
+              </button>
+            </form>
+          </section>
+        ) : view === 'requester' ? (
           <>
             <section className="ticket-card">
               <h2>Submit New Ticket</h2>
@@ -704,7 +830,10 @@ function App() {
           <>
             <section className="ticket-card staff-dashboard">
               <h2>IT Staff Dashboard</h2>
-              <p>Manage tickets, assignments, priorities, categories, status, and conversations.</p>
+              <p>
+                Manage tickets, assignments, priorities, categories, status,
+                and conversations.
+              </p>
 
               {managementMessage && (
                 <p className="message">{managementMessage}</p>
