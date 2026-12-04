@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 
 const API_URL = 'http://localhost:8080/api/tickets';
@@ -40,6 +40,39 @@ function App() {
   const [noteVisibleToRequester, setNoteVisibleToRequester] = useState(true);
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesMessage, setNotesMessage] = useState('');
+
+  // Reference used to automatically scroll to the conversation
+  const conversationRef = useRef(null);
+
+  // Convert ticket status values into readable labels
+  const formatStatus = (status) => {
+    const statusLabels = {
+      OPEN: 'Open',
+      IN_PROGRESS: 'In Progress',
+      RESOLVED: 'Resolved',
+      CLOSED: 'Closed',
+    };
+
+    return statusLabels[status] || status || 'Unknown';
+  };
+
+  // Display ticket status more prominently
+  const renderStatus = (status) => (
+    <span
+      style={{
+        display: 'inline-block',
+        padding: '5px 10px',
+        borderRadius: '6px',
+        border: '1px solid #b8c5d1',
+        backgroundColor: '#eef3f8',
+        color: '#263b50',
+        fontWeight: '600',
+        fontSize: '0.9rem',
+      }}
+    >
+      {formatStatus(status)}
+    </span>
+  );
 
   // Add authentication to API requests
   const authFetch = useCallback(
@@ -354,6 +387,16 @@ function App() {
     await loadNotes(selectedTicket.id);
   };
 
+  // Automatically scroll to the conversation when it opens
+  useEffect(() => {
+    if (notesTicket) {
+      conversationRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }
+  }, [notesTicket]);
+
   const sendNote = async (event) => {
     event.preventDefault();
 
@@ -457,9 +500,22 @@ function App() {
     }
 
     return (
-      <section className="ticket-card">
-        <h2>Conversation: Ticket #{notesTicket.id}</h2>
-        <p>{notesTicket.title}</p>
+      <section className="ticket-card" ref={conversationRef}>
+        <div style={{ marginBottom: '16px' }}>
+          <h2 style={{ marginBottom: '6px' }}>Ticket Conversation</h2>
+
+          <h3 style={{ margin: '0 0 8px 0' }}>
+            Ticket #{notesTicket.id}: {notesTicket.title}
+          </h3>
+
+          <p style={{ margin: '0 0 8px 0' }}>
+            <strong>Status:</strong> {renderStatus(notesTicket.status)}
+          </p>
+
+          <p style={{ margin: 0 }}>
+            View messages and send an update about this support request below.
+          </p>
+        </div>
 
         <button
           type="button"
@@ -572,7 +628,9 @@ function App() {
         </p>
       )}
 
-      <p><strong>Status:</strong> {item.status}</p>
+      <p>
+        <strong>Status:</strong> {renderStatus(item.status)}
+      </p>
       <p><strong>Priority:</strong> {item.priority}</p>
       <p><strong>Category:</strong> {item.category?.name}</p>
       <p>
@@ -801,7 +859,7 @@ function App() {
                   <h3>Ticket Created</h3>
                   <p><strong>Ticket ID:</strong> {ticket.id}</p>
                   <p><strong>Title:</strong> {ticket.title}</p>
-                  <p><strong>Status:</strong> {ticket.status}</p>
+                  <p><strong>Status:</strong> {formatStatus(ticket.status)}</p>
                   <p><strong>Priority:</strong> {ticket.priority}</p>
                   <p><strong>Category:</strong> {ticket.category?.name}</p>
                 </div>
