@@ -165,17 +165,20 @@ Users must log in before accessing protected application features. The backend d
 
 The backend enforces these restrictions so that hiding staff controls in the frontend is not the only form of access protection.
 
-## Demo Login Accounts
+## Demo Test Accounts
 
-The following accounts are seeded for local development and classroom testing:
+The following accounts are available for testing the application.
 
-| Role | Username | Password |
-|---|---|---|
-| IT Staff | rebekah.tolliver | StaffDemo123! |
-| IT Staff | griffin.hulet | StaffDemo123! |
-| Support Requester | alex.carter | RequesterDemo123! |
+| Name | Username | Password | Role |
+|---|---|---|---|
+| Rebekah Tolliver | rebekah.tolliver | StaffDemo123! | IT Staff |
+| Griffin Hulet | griffin.hulet | StaffDemo123! | IT Staff |
+| Alex Carter | alex.carter | RequesterDemo123! | Requester |
+| Kaleb Edwards | kaleb.edwards | RequesterDemo123! | Requester |
 
-These are demonstration credentials only. They should be changed before using the application in a real organization.
+The requester accounts can be used to test account-specific ticket visibility and access restrictions. The IT staff accounts can be used to test ticket management, assignments, and conversation features.
+
+These accounts are for development and testing purposes only and should not be used in a production environment.
 
 ## Database Setup
 

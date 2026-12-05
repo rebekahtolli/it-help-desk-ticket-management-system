@@ -1,4 +1,3 @@
-
 package com.helpdesk.helpdesk_backend;
 
 import com.helpdesk.helpdesk_backend.model.User;
@@ -45,6 +44,16 @@ public class DataInitializer {
                     "REQUESTER",
                     "Alex Carter",
                     "alex.carter@example.com"
+            );
+
+            createOrUpdateUser(
+                    userRepository,
+                    passwordEncoder,
+                    "kaleb.edwards",
+                    "RequesterDemo123!",
+                    "REQUESTER",
+                    "Kaleb Edwards",
+                    "kaleb.edwards@example.com"
             );
         };
     }
